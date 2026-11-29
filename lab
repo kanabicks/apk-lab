@@ -11,20 +11,20 @@ if [[ "${1:-}" != up || "$#" -gt 2 || ( "$#" == 2 && "$2" != --static ) ]]; then
 fi
 cd "$(dirname "$0")"
 
-docker compose version >/dev/null 2>&1 || die "Требуется Docker Compose."
-docker info --format '{{.ServerVersion}}' >/dev/null 2>&1 || die "Docker недоступен. Запусти OrbStack на macOS или Docker Engine на Linux."
+source scripts/docker-setup.sh
+host_os=$(uname -s)
 
 export LAB_UID="${LAB_UID:-$(id -u)}"
 export LAB_GID="${LAB_GID:-$(id -g)}"
 export LAB_NETWORK_MODE=none LAB_ADB_SERVER_SOCKET='' LAB_ANDROID_SERIAL=''
 
 if [[ "${2:-}" == --static ]]; then
-    docker compose up -d --build
-    printf 'Контейнер для статического анализа готов. Вход — docker compose exec lab bash\n'
+    prepare_docker
+    "${docker_cli[@]}" compose up -d --build
+    printf 'Контейнер для статического анализа готов. Вход — %s\n' "$docker_exec_hint"
     exit 0
 fi
 
-host_os=$(uname -s)
 avd="${LAB_AVD:-Android-Bounty-Lab}"
 emulator_options=(-avd "$avd")
 case "$host_os" in
@@ -46,9 +46,10 @@ adb="$sdk/platform-tools/adb"
 emulator="$sdk/emulator/emulator"
 boot_timeout="${LAB_BOOT_TIMEOUT:-240}"
 
-[[ -x "$adb" && -x "$emulator" ]] || die "В $sdk нужны Android Emulator и Platform-Tools. Путь к SDK можно задать через ANDROID_HOME."
+[[ -x "$adb" && -x "$emulator" ]] || die "В $sdk нужны Android Emulator и Platform-Tools. Установи их через SDK Manager или запусти ./lab up --static. Путь к SDK задаётся через ANDROID_HOME."
 [[ "$boot_timeout" =~ ^[1-9][0-9]*$ ]] || die "LAB_BOOT_TIMEOUT должен содержать положительное число секунд."
 "$emulator" -list-avds | grep -Fx -- "$avd" >/dev/null || die "AVD '$avd' не найден. Создай его в Android Studio или задай LAB_AVD."
+prepare_docker
 
 find_avd_serial() {
     local serial name
@@ -79,7 +80,7 @@ if [[ -z "$serial" ]]; then
 fi
 
 deadline=$((SECONDS + boot_timeout))
-docker compose build
+"${docker_cli[@]}" compose build
 while [[ -z "$serial" ]] || ! is_booted "$serial"; do
     if (( SECONDS >= deadline )); then
         die "AVD '$avd' не загрузился за $boot_timeout с.${emulator_log:+ Журнал $emulator_log}"
@@ -92,13 +93,13 @@ if [[ "$host_os" == Darwin ]]; then
     export LAB_ANDROID_SERIAL="$serial"
 fi
 printf 'Android готов, устройство %s. Запускаю контейнер.\n' "$serial"
-docker compose up -d --no-build
+"${docker_cli[@]}" compose up -d --no-build
 
 if [[ "$host_os" == Darwin ]]; then
-    if ! state=$(docker compose exec -T lab adb get-state) || [[ "$state" != device ]]; then
+    if ! state=$("${docker_cli[@]}" compose exec -T lab adb get-state) || [[ "$state" != device ]]; then
         die "Контейнер запущен, но ADB не видит '$serial'. Проверь контекст OrbStack и повтори ./lab up."
     fi
 else
     printf 'ADB для %s доступен на Linux-хосте через %s.\n' "$serial" "$adb"
 fi
-printf 'Лаборатория готова. Войти в контейнер можно командой docker compose exec lab bash\n'
+printf 'Лаборатория готова. Вход — %s\n' "$docker_exec_hint"
