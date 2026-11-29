@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+die() {
+    printf '%s\n' "$*" >&2
+    exit 1
+}
+
+[[ "$#" == 1 && "$1" == up ]] || die "Использование: ./lab up"
+cd "$(dirname "$0")"
+
+sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}}"
+adb="$sdk/platform-tools/adb"
+emulator="$sdk/emulator/emulator"
+avd="${LAB_AVD:-Android-Bounty-Lab}"
+boot_timeout="${LAB_BOOT_TIMEOUT:-240}"
+
+[[ -x "$adb" && -x "$emulator" ]] || die "В $sdk нужны Android Emulator и Platform-Tools. Путь к SDK можно задать через ANDROID_HOME."
+[[ "$boot_timeout" =~ ^[1-9][0-9]*$ ]] || die "LAB_BOOT_TIMEOUT должен содержать положительное число секунд."
+docker info --format '{{.ServerVersion}}' >/dev/null 2>&1 || die "Docker недоступен. Запусти OrbStack и проверь активный контекст Docker."
+docker compose version >/dev/null 2>&1 || die "Требуется Docker Compose."
+"$emulator" -list-avds | grep -Fx -- "$avd" >/dev/null || die "AVD '$avd' не найден. Создай его в Android Studio или задай LAB_AVD."
+
+find_avd_serial() {
+    local serial name
+    while IFS= read -r serial; do
+        name=$("$adb" -s "$serial" emu avd name 2>/dev/null | sed -n '1p' | tr -d '\r') || continue
+        if [[ "$name" == "$avd" ]]; then
+            printf '%s\n' "$serial"
+            return
+        fi
+    done < <("$adb" devices | awk '$1 ~ /^emulator-[0-9]+$/ && $2 == "device" { print $1 }')
+}
+
+is_booted() {
+    local completed
+    completed=$("$adb" -s "$1" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r') || return 1
+    [[ "$completed" == 1 ]]
+}
+
+"$adb" start-server
+serial=$(find_avd_serial)
+emulator_log=
+
+if [[ -z "$serial" ]]; then
+    mkdir -p .lab
+    emulator_log=$(mktemp .lab/emulator.XXXXXX)
+    printf 'Запускаю %s. Журнал %s\n' "$avd" "$emulator_log"
+    nohup "$emulator" -avd "$avd" </dev/null >"$emulator_log" 2>&1 &
+fi
+
+deadline=$((SECONDS + boot_timeout))
+while [[ -z "$serial" ]] || ! is_booted "$serial"; do
+    if (( SECONDS >= deadline )); then
+        die "AVD '$avd' не загрузился за $boot_timeout с.${emulator_log:+ Журнал $emulator_log}"
+    fi
+    sleep 2
+    serial=$(find_avd_serial)
+done
+
+export LAB_ANDROID_SERIAL="$serial"
+export LAB_UID="${LAB_UID:-$(id -u)}"
+export LAB_GID="${LAB_GID:-$(id -g)}"
+
+printf 'Android готов. Подключаю %s к контейнеру.\n' "$serial"
+docker compose up -d --build
+if ! state=$(docker compose exec -T lab adb get-state) || [[ "$state" != device ]]; then
+    die "Контейнер запущен, но ADB не видит '$serial'. Проверь, что Docker использует контекст OrbStack, и повтори ./lab up."
+fi
+printf 'Лаборатория готова. Войти в контейнер можно командой docker compose exec lab bash\n'

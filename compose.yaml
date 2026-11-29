@@ -1,0 +1,20 @@
+services:
+  lab:
+    build: .
+    init: true
+    user: "${LAB_UID:-501}:${LAB_GID:-20}"
+    environment:
+      ADB_SERVER_SOCKET: tcp:host.docker.internal:5037
+      ANDROID_SERIAL: "${LAB_ANDROID_SERIAL:-}"
+    volumes:
+      - type: bind
+        source: "${LAB_APK_DIR:-./apk}"
+        target: /apk
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${LAB_REPORT_DIR:-./reports}"
+        target: /reports
+        bind:
+          create_host_path: false

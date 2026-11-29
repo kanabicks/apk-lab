@@ -1,0 +1,9 @@
+/.env
+/.env.*
+/.lab/
+/apk/*
+!/apk/.gitkeep
+/reports/*
+!/reports/.gitkeep
+*.[aA][pP][kK]
+*.[xX][aA][pP][kK]
