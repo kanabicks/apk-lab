@@ -3,7 +3,13 @@ services:
     build: .
     init: true
     user: "${LAB_UID:-501}:${LAB_GID:-20}"
-    network_mode: "${LAB_NETWORK_MODE:-bridge}"
+    ports:
+      - "127.0.0.1:${LAB_MCP_PORT:-8765}:8765"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8765/health"]
+      interval: 2s
+      timeout: 2s
+      retries: 10
     environment:
       ADB_SERVER_SOCKET: "${LAB_ADB_SERVER_SOCKET-tcp:host.docker.internal:5037}"
       ANDROID_SERIAL: "${LAB_ANDROID_SERIAL:-}"

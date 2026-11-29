@@ -1,2 +1,5 @@
 *
 !Dockerfile
+!scripts/
+scripts/*
+!scripts/apk_mcp.py

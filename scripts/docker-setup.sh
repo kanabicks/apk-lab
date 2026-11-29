@@ -120,7 +120,7 @@ prepare_docker() {
     if [[ -S /var/run/docker.sock && ! -w /var/run/docker.sock ]] && command -v sudo >/dev/null; then
         confirm "Для доступа к Docker нужны права администратора. Использовать sudo для команд Docker в этом запуске?" \
             || die "Настрой доступ к Docker и повтори команду."
-        docker_cli=(sudo --preserve-env=LAB_UID,LAB_GID,LAB_NETWORK_MODE,LAB_ADB_SERVER_SOCKET,LAB_ANDROID_SERIAL,LAB_APK_DIR,LAB_REPORT_DIR,COMPOSE_PROJECT_NAME,COMPOSE_PROGRESS,DOCKER_DEFAULT_PLATFORM -- docker)
+        docker_cli=(sudo --preserve-env=LAB_UID,LAB_GID,LAB_ADB_SERVER_SOCKET,LAB_ANDROID_SERIAL,LAB_APK_DIR,LAB_REPORT_DIR,LAB_MCP_PORT,COMPOSE_PROJECT_NAME,COMPOSE_PROGRESS,DOCKER_DEFAULT_PLATFORM -- docker)
         docker_exec_hint='sudo docker compose exec lab bash'
     fi
 

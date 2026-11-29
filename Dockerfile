@@ -27,6 +27,14 @@ RUN curl --fail --silent --show-error --location --retry 3 \
         > /usr/local/bin/apktool \
     && chmod 0755 /usr/local/bin/apktool
 
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends python3-venv \
+    && rm -rf /var/lib/apt/lists/* \
+    && python3 -m venv /opt/apk-mcp \
+    && /opt/apk-mcp/bin/pip install --no-cache-dir mcp==2.3.0
+
+COPY scripts/apk_mcp.py /opt/apk-lab/apk_mcp.py
+
 ENV HOME=/tmp
 WORKDIR /reports
-CMD ["sleep", "infinity"]
+CMD ["/opt/apk-mcp/bin/python", "/opt/apk-lab/apk_mcp.py"]

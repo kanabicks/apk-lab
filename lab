@@ -16,12 +16,19 @@ host_os=$(uname -s)
 
 export LAB_UID="${LAB_UID:-$(id -u)}"
 export LAB_GID="${LAB_GID:-$(id -g)}"
-export LAB_NETWORK_MODE=none LAB_ADB_SERVER_SOCKET='' LAB_ANDROID_SERIAL=''
+export LAB_ADB_SERVER_SOCKET='' LAB_ANDROID_SERIAL=''
+
+show_ready() {
+    local mcp_address
+    mcp_address=$("${docker_cli[@]}" compose port lab 8765)
+    printf 'MCP доступен по адресу http://%s/mcp\n' "$mcp_address"
+    printf 'Лаборатория готова. Вход — %s\n' "$docker_exec_hint"
+}
 
 if [[ "${2:-}" == --static ]]; then
     prepare_docker
-    "${docker_cli[@]}" compose up -d --build
-    printf 'Контейнер для статического анализа готов. Вход — %s\n' "$docker_exec_hint"
+    "${docker_cli[@]}" compose up -d --build --wait
+    show_ready
     exit 0
 fi
 
@@ -30,7 +37,7 @@ emulator_options=(-avd "$avd")
 case "$host_os" in
     Darwin)
         default_sdk="$HOME/Library/Android/sdk"
-        export LAB_NETWORK_MODE=bridge LAB_ADB_SERVER_SOCKET=tcp:host.docker.internal:5037
+        export LAB_ADB_SERVER_SOCKET=tcp:host.docker.internal:5037
         ;;
     Linux)
         default_sdk="$HOME/Android/Sdk"
@@ -93,7 +100,7 @@ if [[ "$host_os" == Darwin ]]; then
     export LAB_ANDROID_SERIAL="$serial"
 fi
 printf 'Android готов, устройство %s. Запускаю контейнер.\n' "$serial"
-"${docker_cli[@]}" compose up -d --no-build
+"${docker_cli[@]}" compose up -d --no-build --wait
 
 if [[ "$host_os" == Darwin ]]; then
     if ! state=$("${docker_cli[@]}" compose exec -T lab adb get-state) || [[ "$state" != device ]]; then
@@ -102,4 +109,4 @@ if [[ "$host_os" == Darwin ]]; then
 else
     printf 'ADB для %s доступен на Linux-хосте через %s.\n' "$serial" "$adb"
 fi
-printf 'Лаборатория готова. Вход — %s\n' "$docker_exec_hint"
+show_ready
