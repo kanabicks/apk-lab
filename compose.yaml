@@ -3,8 +3,9 @@ services:
     build: .
     init: true
     user: "${LAB_UID:-501}:${LAB_GID:-20}"
+    network_mode: "${LAB_NETWORK_MODE:-bridge}"
     environment:
-      ADB_SERVER_SOCKET: tcp:host.docker.internal:5037
+      ADB_SERVER_SOCKET: "${LAB_ADB_SERVER_SOCKET-tcp:host.docker.internal:5037}"
       ANDROID_SERIAL: "${LAB_ANDROID_SERIAL:-}"
     volumes:
       - type: bind

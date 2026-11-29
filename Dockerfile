@@ -1,8 +1,11 @@
 FROM debian:trixie-slim
 
+# The packaged apksigner CLI also runs with the headless JRE.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-        adb apksigner ca-certificates curl file openjdk-21-jre-headless unzip \
+        adb ca-certificates curl file libapksig-java openjdk-21-jre-headless unzip \
+    && (cd /tmp && apt-get download apksigner \
+        && dpkg-deb --extract apksigner_*.deb / && rm apksigner_*.deb) \
     && rm -rf /var/lib/apt/lists/*
 
 RUN curl --fail --silent --show-error --location --retry 3 \
